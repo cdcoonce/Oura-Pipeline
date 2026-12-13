@@ -1,0 +1,216 @@
+{
+  "runner": "pytest",
+  "test_command": [
+    "uv",
+    "run",
+    "pytest",
+    "-x",
+    "-q",
+    "tests/test_sleep_push.py",
+    "tests/test_print_service.py",
+    "tests/test_schedule.py"
+  ],
+  "collect_command": [
+    "uv",
+    "run",
+    "pytest",
+    "--collect-only",
+    "-q",
+    "tests/test_sleep_push.py",
+    "tests/test_print_service.py",
+    "tests/test_schedule.py"
+  ],
+  "mutants": [
+    {
+      "label": "1 O1 zone: date taken in UTC",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "return now.astimezone(ZoneInfo(zone)).date()",
+      "replace": "return now.astimezone(ZoneInfo(\"UTC\")).date()"
+    },
+    {
+      "label": "2 O2 type: accept any type",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": " and period.get(\"type\") == \"long_sleep\"",
+      "replace": ""
+    },
+    {
+      "label": "3 O2 day: ignore the day filter",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "if period.get(\"day\") == day.isoformat() and period.get(\"type\") == \"long_sleep\"",
+      "replace": "if period.get(\"type\") == \"long_sleep\""
+    },
+    {
+      "label": "4 O2 longest: pick the shortest",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "return max(candidates, key=",
+      "replace": "return min(candidates, key="
+    },
+    {
+      "label": "5 O3 minutes: divide by 3600",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "minutes = int(seconds // 60)",
+      "replace": "minutes = int(seconds // 3600)"
+    },
+    {
+      "label": "6 O3 time: convert bedtime to UTC",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "parsed = datetime.fromisoformat(value)",
+      "replace": "parsed = datetime.fromisoformat(value).astimezone(ZoneInfo(\"UTC\"))"
+    },
+    {
+      "label": "7 O3 hrv: truncate instead of round",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "body[\"hrv\"] = int(round(hrv))",
+      "replace": "body[\"hrv\"] = int(hrv)"
+    },
+    {
+      "label": "8 O3 range: score upper bound 100 -> 1000",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "_in_range(daily_sleep.get(\"score\"), 0, 100)",
+      "replace": "_in_range(daily_sleep.get(\"score\"), 0, 1000)"
+    },
+    {
+      "label": "9 O3 bool: accept True as a number",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "if isinstance(value, bool) or not isinstance(value, (int, float)):",
+      "replace": "if not isinstance(value, (int, float)):"
+    },
+    {
+      "label": "10 O3 none: empty body returned instead of None",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "    if not body:\n        return None",
+      "replace": "    if False:\n        return None"
+    },
+    {
+      "label": "11 O4 day match: first record regardless of day",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "if record.get(\"day\") == day.isoformat():",
+      "replace": "if True:"
+    },
+    {
+      "label": "12 O5 path: no /v1/sleep join normalisation (double slash)",
+      "file": "../../src/dagster_project/defs/print_service.py",
+      "oracle": "real",
+      "find": "f\"{self.url.rstrip('/')}/v1/sleep\"",
+      "replace": "f\"{self.url}//v1/sleep\""
+    },
+    {
+      "label": "13 O5 auth: header without Bearer",
+      "file": "../../src/dagster_project/defs/print_service.py",
+      "oracle": "real",
+      "find": "f\"Bearer {self.token}\"",
+      "replace": "f\"{self.token}\""
+    },
+    {
+      "label": "14 O5 status: 403 and 422 treated as success",
+      "file": "../../src/dagster_project/defs/print_service.py",
+      "oracle": "real",
+      "find": "ACCEPTED_STATUS_CODES = (200, 201)",
+      "replace": "ACCEPTED_STATUS_CODES = (200, 201, 403, 422)"
+    },
+    {
+      "label": "15 O5 secret in error: exception text includes the token",
+      "file": "../../src/dagster_project/defs/print_service.py",
+      "oracle": "real",
+      "find": "f\"Print service returned HTTP {response.status_code}\"",
+      "replace": "f\"Print service returned HTTP {response.status_code} {self.token}\""
+    },
+    {
+      "label": "16 O5 timeout: none passed",
+      "file": "../../src/dagster_project/defs/print_service.py",
+      "oracle": "real",
+      "find": "                timeout=REQUEST_TIMEOUT_SECONDS,\n",
+      "replace": ""
+    },
+    {
+      "label": "17 O6 load without env: resource reads os.environ at definition time",
+      "file": "../../src/dagster_project/definitions.py",
+      "oracle": "real",
+      "find": "url=dg.EnvVar(\"PAPERBOY_URL\"),",
+      "replace": "url=__import__(\"os\").environ[\"PAPERBOY_URL\"],"
+    },
+    {
+      "label": "18 O8 no record: empty body POSTed anyway",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "    if body is None:\n        context.log.info",
+      "replace": "    body = body or {}\n    if False:\n        context.log.info"
+    },
+    {
+      "label": "19 O8 succeeds: raises when nothing for today",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "return dg.MaterializeResult(metadata={\"pushed\": False})",
+      "replace": "raise RuntimeError(\"no record\")"
+    },
+    {
+      "label": "20 O9 failure propagates: POST error swallowed",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "    print_service.post_sleep(body)\n",
+      "replace": "    try:\n        print_service.post_sleep(body)\n    except Exception:\n        pass\n"
+    },
+    {
+      "label": "21 O9 metadata: carries values",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "metadata={\"pushed\": True, \"keys\": keys}",
+      "replace": "metadata={\"pushed\": True, \"keys\": [f\"{k}={v}\" for k, v in body.items()]}"
+    },
+    {
+      "label": "22 O10 not in daily: asset group set to marts",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "group_name=\"print_service\"",
+      "replace": "group_name=\"marts\""
+    },
+    {
+      "label": "23 O11 times: 06:45 run moved to 05:45",
+      "file": "../../src/dagster_project/defs/schedules.py",
+      "oracle": "real",
+      "find": "\"45 6 * * *\",  # 06:45 Phoenix",
+      "replace": "\"45 5 * * *\",  # 06:45 Phoenix"
+    },
+    {
+      "label": "24 O11 timezone: execution_timezone UTC",
+      "file": "../../src/dagster_project/defs/schedules.py",
+      "oracle": "real",
+      "find": "    ],\n    execution_timezone=\"America/Phoenix\",\n    default_status=dg.DefaultScheduleStatus.STOPPED,",
+      "replace": "    ],\n    execution_timezone=\"UTC\",\n    default_status=dg.DefaultScheduleStatus.STOPPED,"
+    },
+    {
+      "label": "25 O11 status: default RUNNING",
+      "file": "../../src/dagster_project/defs/schedules.py",
+      "oracle": "real",
+      "find": "    ],\n    execution_timezone=\"America/Phoenix\",\n    default_status=dg.DefaultScheduleStatus.STOPPED,",
+      "replace": "    ],\n    execution_timezone=\"America/Phoenix\",\n    default_status=dg.DefaultScheduleStatus.RUNNING,"
+    },
+    {
+      "label": "27 O7 fetch order: readiness fetched before daily_sleep (intent predicted survive; test pins call order)",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "    daily_sleep = record_for_day(\n        list(oura_api.fetch_daily(\"sleep\", today, today)), today\n    )\n    readiness = record_for_day(\n        list(oura_api.fetch_daily(\"readiness\", today, today)), today\n    )\n",
+      "replace": "    readiness = record_for_day(\n        list(oura_api.fetch_daily(\"readiness\", today, today)), today\n    )\n    daily_sleep = record_for_day(\n        list(oura_api.fetch_daily(\"sleep\", today, today)), today\n    )\n"
+    },
+    {
+      "label": "[control] build_body: assemble the two score keys in the other order",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "    sleep_score = _in_range(daily_sleep.get(\"score\"), 0, 100)\n    if sleep_score is not None:\n        body[\"sleep_score\"] = sleep_score\n    readiness_score = _in_range(readiness.get(\"score\"), 0, 100)\n    if readiness_score is not None:\n        body[\"readiness_score\"] = readiness_score\n",
+      "replace": "    readiness_score = _in_range(readiness.get(\"score\"), 0, 100)\n    if readiness_score is not None:\n        body[\"readiness_score\"] = readiness_score\n    sleep_score = _in_range(daily_sleep.get(\"score\"), 0, 100)\n    if sleep_score is not None:\n        body[\"sleep_score\"] = sleep_score\n",
+      "expect": "survived",
+      "why": "The two score keys come from independent records and are inserted into a dict whose consumers compare by key (dict equality, sorted key names); only the JSON key order on the wire changes, which the receiver does not read by position. Not inert if a consumer ever relied on key order."
+    }
+  ]
+}

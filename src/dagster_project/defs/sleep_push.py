@@ -6,6 +6,7 @@ and posts through ``print_service``. Nothing is written to Snowflake.
 """
 
 import logging
+import math
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -72,8 +73,13 @@ def record_for_day(records: list[dict[str, Any]], day: date) -> dict[str, Any] |
 
 
 def _number(value: Any) -> float | None:
-    """Return ``value`` if it is a real number (bools are not), else ``None``."""
+    """Return ``value`` if it is a finite real number, else ``None``.
+
+    Bools, NaN and infinities are not numbers for the receiver.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value):
         return None
     return value
 
@@ -145,7 +151,7 @@ def build_body(
 
     hrv = _in_range(period.get("average_hrv"), 0, 500)
     if hrv is not None:
-        body["hrv"] = int(round(hrv))
+        body["hrv"] = int(math.floor(hrv + 0.5))  # halves round up
     lowest_hr = _in_range(period.get("lowest_heart_rate"), 0, 250)
     if lowest_hr is not None:
         body["lowest_hr"] = lowest_hr

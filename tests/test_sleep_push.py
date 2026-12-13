@@ -110,6 +110,27 @@ def test_o3_hrv_rounds_to_nearest_integer() -> None:
     assert high is not None and high["hrv"] == 41
 
 
+def test_o3_hrv_half_rounds_up() -> None:
+    body = build_body(DAY_ISO, None, None, _period(average_hrv=44.5))
+    assert body is not None and body["hrv"] == 45
+    body = build_body(DAY_ISO, None, None, _period(average_hrv=45.5))
+    assert body is not None and body["hrv"] == 46
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_o3_nan_and_infinity_are_left_out(bad: float) -> None:
+    body = build_body(
+        DAY_ISO,
+        {"score": bad},
+        {"score": bad},
+        _period(total_sleep_duration=bad, average_hrv=bad, lowest_heart_rate=bad),
+    )
+    assert body is not None
+    for key in ("sleep_score", "readiness_score", "sleep_minutes", "hrv", "lowest_hr"):
+        assert key not in body
+    assert body["bed_start"] == "23:12"
+
+
 def test_o3_missing_sources_are_left_out() -> None:
     body = build_body(DAY_ISO, {"score": 70}, None, None)
     assert body == {"day": DAY_ISO, "sleep_score": 70}
@@ -338,20 +359,49 @@ def test_o9_failed_post_fails_the_run(frozen_today: date) -> None:
 
 
 # -------------------------------------------------------------------- O12
-def _everything_written(
+def _written_text(
     instance: dg.DagsterInstance, result: dg.ExecuteInProcessResult
 ) -> str:
-    """All text the run produced: log messages, event data and error text."""
+    """Log messages, metadata values and error text the run produced.
+
+    Run ids, event ids and other generated ids are not scanned: random hex in
+    them can contain a short digit run by chance.
+    """
     parts: list[str] = []
     for entry in instance.all_logs(result.run_id):
         parts.append(entry.user_message)
-        if entry.dagster_event is not None:
-            parts.append(str(entry.dagster_event.message))
-            parts.append(repr(entry.dagster_event.event_specific_data))
+        event = entry.dagster_event
+        if event is None:
+            continue
+        parts.append(str(event.message))
+        data = event.event_specific_data
+        error = getattr(data, "error", None)
+        while error is not None:  # the failing exception sits on a cause chain
+            parts.append(str(error.message))
+            parts.extend(str(line) for line in error.stack)
+            error = error.cause
+        materialization = getattr(data, "materialization", None)
+        if materialization is not None:
+            for key, value in materialization.metadata.items():
+                parts.append(key)
+                parts.append(str(value.value))
     return "\n".join(parts)
 
 
-FORBIDDEN = ("421", "23:12", "06:41", "25260", "51.6", "2031-03-13T23")
+# Distinctive in-range values that random ids cannot reproduce by chance.
+_O12_PERIOD = {
+    "total_sleep_duration": 61_020,  # 1017 minutes
+    "bedtime_start": "2031-03-13T23:17:30-07:00",
+    "bedtime_end": "2031-03-14T06:49:00-07:00",
+    "average_hrv": 51.63,
+}
+FORBIDDEN = ("1017", "61020", "23:17", "06:49", "51.63", "2031-03-13T23")
+
+
+def _o12_oura() -> FakeOuraAPI:
+    oura = _full_oura()
+    oura._periods = [_period(**_O12_PERIOD)]
+    return oura
 
 
 def test_o12_logs_and_metadata_hold_no_health_numbers_or_times(
@@ -361,10 +411,10 @@ def test_o12_logs_and_metadata_hold_no_health_numbers_or_times(
     instance = dg.DagsterInstance.ephemeral()
     result = dg.materialize(
         [morning_sleep_push],
-        resources={"oura_api": _full_oura(), "print_service": FakePrintService()},
+        resources={"oura_api": _o12_oura(), "print_service": FakePrintService()},
         instance=instance,
     )
-    text = _everything_written(instance, result) + "\n" + caplog.text
+    text = _written_text(instance, result) + "\n" + caplog.text
     assert "pushed" in text  # the capture really contains the run's records
     for forbidden in FORBIDDEN:
         assert forbidden not in text.replace(DAY_ISO, ""), forbidden
@@ -375,7 +425,7 @@ def test_o12_failure_text_holds_no_health_numbers(frozen_today: date) -> None:
     result = dg.materialize(
         [morning_sleep_push],
         resources={
-            "oura_api": _full_oura(),
+            "oura_api": _o12_oura(),
             "print_service": FakePrintService(
                 error=RuntimeError("Print service returned HTTP 500")
             ),
@@ -384,7 +434,7 @@ def test_o12_failure_text_holds_no_health_numbers(frozen_today: date) -> None:
         raise_on_error=False,
     )
     assert not result.success
-    text = _everything_written(instance, result)
+    text = _written_text(instance, result)
     assert "HTTP 500" in text
     for forbidden in FORBIDDEN:
         assert forbidden not in text.replace(DAY_ISO, ""), forbidden

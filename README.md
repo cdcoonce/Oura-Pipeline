@@ -35,6 +35,7 @@ A personal **ELT pipeline** that pulls health and wellness data from the **Oura 
   - [Staging](#staging)
   - [Marts](#marts)
 - [Health Reports](#health-reports)
+- [Morning Sleep Push](#morning-sleep-push)
 - [Troubleshooting](#troubleshooting)
 - [Contact](#contact)
 
@@ -340,6 +341,8 @@ Snowflake integration tests require `SNOWFLAKE_ACCOUNT` in the environment and a
 | `SES_SENDER_EMAIL`      | Reports only   | Amazon SES sender email address                                      |
 | `SES_RECIPIENT_EMAIL`   | Reports only   | Amazon SES recipient email address                                   |
 | `AWS_REGION`            | Reports only   | AWS region for SES (e.g., `us-east-1`)                               |
+| `PAPERBOY_URL`          | Sleep push only | Base URL of the home print service                                  |
+| `PAPERBOY_TOKEN`        | Sleep push only | Bearer token for the home print service                             |
 
 ---
 
@@ -424,6 +427,17 @@ The pipeline generates **weekly** and **monthly** health reports delivered via A
 - **Monthly report:** 1st of month 7:00 AM UTC
 
 Reports require the `SES_SENDER_EMAIL`, `SES_RECIPIENT_EMAIL`, and `AWS_REGION` environment variables. Both schedules are stopped by default — enable them in the Dagster UI.
+
+---
+
+## Morning Sleep Push
+
+`morning_sleep_push_job` sends last night's sleep numbers (scores, sleep time, bed and wake times, HRV, lowest heart rate) to a home print service. It runs at **06:45, 07:15, 08:00 and 09:00 America/Phoenix**, every day, because the night's record can land late.
+
+- It reuses the pipeline's own Oura client (the `oura_api` resource); there is no second client, and nothing is written to Snowflake.
+- When the night's record is not there yet it sends nothing and the run still succeeds (`pushed: False` in the asset metadata). A later run of the same morning sends it.
+- It needs the `PAPERBOY_URL` and `PAPERBOY_TOKEN` environment variables, but only when the job runs; everything else loads without them.
+- The schedule is stopped by default. Enable `morning_sleep_push_schedule` in the Dagster UI.
 
 ---
 

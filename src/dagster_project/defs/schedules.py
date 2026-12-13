@@ -1,6 +1,7 @@
 import dagster as dg
 
 from .report_assets import monthly_health_report, weekly_health_report
+from .sleep_push import morning_sleep_push
 
 daily_oura_job = dg.define_asset_job(
     name="daily_oura_job",
@@ -43,6 +44,26 @@ weekly_report_schedule = dg.ScheduleDefinition(
 monthly_report_schedule = dg.ScheduleDefinition(
     job=monthly_report_job,
     cron_schedule="0 7 1 * *",  # 1st of month 7:00 AM Phoenix (after daily job)
+    execution_timezone="America/Phoenix",
+    default_status=dg.DefaultScheduleStatus.STOPPED,
+)
+
+morning_sleep_push_job = dg.define_asset_job(
+    name="morning_sleep_push_job",
+    selection=dg.AssetSelection.assets(morning_sleep_push),
+)
+
+# Four tries each morning: the night's record may land late. Each run sends
+# nothing until the record exists. Switched on in the UI on the server.
+morning_sleep_push_schedule = dg.ScheduleDefinition(
+    name="morning_sleep_push_schedule",
+    job=morning_sleep_push_job,
+    cron_schedule=[
+        "45 6 * * *",  # 06:45 Phoenix
+        "15 7 * * *",  # 07:15 Phoenix
+        "0 8 * * *",  # 08:00 Phoenix
+        "0 9 * * *",  # 09:00 Phoenix
+    ],
     execution_timezone="America/Phoenix",
     default_status=dg.DefaultScheduleStatus.STOPPED,
 )

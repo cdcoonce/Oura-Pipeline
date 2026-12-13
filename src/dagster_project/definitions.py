@@ -1,7 +1,15 @@
 import dagster as dg
 from dagster_dbt import DbtCliResource
 
-from .defs import assets, checks, dbt_assets, report_assets, schedules
+from .defs import (
+    assets,
+    checks,
+    dbt_assets,
+    report_assets,
+    schedules,
+    sleep_push,
+)
+from .defs.print_service import PrintServiceResource
 from .defs.resources import OuraAPI, SnowflakeResource
 from .reports.report_delivery import SESDeliveryResource
 
@@ -17,7 +25,7 @@ def defs():
         role=dg.EnvVar("SNOWFLAKE_ROLE"),
     )
     return dg.load_definitions_from_modules(
-        modules=[assets, checks, dbt_assets, report_assets, schedules],
+        modules=[assets, checks, dbt_assets, report_assets, schedules, sleep_push],
         resources={
             "snowflake": snowflake_resource,
             "oura_api": OuraAPI(
@@ -29,6 +37,10 @@ def defs():
                 project_dir=dbt_assets.DBT_PROJECT_DIR,
                 profiles_dir=dbt_assets.DBT_PROFILES_DIR,
                 target="dev",
+            ),
+            "print_service": PrintServiceResource(
+                url=dg.EnvVar("PAPERBOY_URL"),
+                token=dg.EnvVar("PAPERBOY_TOKEN"),
             ),
             "ses": SESDeliveryResource(
                 sender_email=dg.EnvVar("SES_SENDER_EMAIL"),

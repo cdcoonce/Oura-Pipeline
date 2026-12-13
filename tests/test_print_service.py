@@ -99,6 +99,14 @@ def test_o5_other_status_raises_naming_status_without_secrets(
         assert leak not in text
 
 
+@pytest.mark.parametrize("status", [403, 422, 302])
+def test_o5_refusal_statuses_raise(status: int) -> None:
+    with _Stub(status) as stub:
+        with pytest.raises(RuntimeError) as err:
+            PrintServiceResource(url=stub.url, token=TOKEN).post_sleep(BODY)
+    assert str(status) in str(err.value)
+
+
 def test_o5_connection_failure_raises_runtime_error_without_secrets(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -128,3 +136,25 @@ def test_o5_uses_timeout_of_ten_seconds(monkeypatch: pytest.MonkeyPatch) -> None
     PrintServiceResource(url="http://example.invalid/", token=TOKEN).post_sleep(BODY)
     assert seen["timeout"] == 10
     assert seen["url"] == "http://example.invalid/v1/sleep"
+
+
+@pytest.mark.parametrize("suffix", ["", "/"])
+def test_o5_posts_to_the_exact_url_string(
+    monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    # The stub server collapses a double slash, so only the string handed to
+    # requests.post can show one.
+    urls: list[str] = []
+
+    class _Response:
+        status_code = 200
+
+    def fake_post(url: str, **kwargs: Any) -> _Response:
+        urls.append(url)
+        return _Response()
+
+    monkeypatch.setattr("dagster_project.defs.print_service.requests.post", fake_post)
+    PrintServiceResource(url="http://example.invalid" + suffix, token=TOKEN).post_sleep(
+        BODY
+    )
+    assert urls == ["http://example.invalid/v1/sleep"]

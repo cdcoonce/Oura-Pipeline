@@ -67,7 +67,7 @@
       "label": "7 O3 hrv: truncate instead of round",
       "file": "../../src/dagster_project/defs/sleep_push.py",
       "oracle": "real",
-      "find": "body[\"hrv\"] = int(round(hrv))",
+      "find": "body[\"hrv\"] = int(math.floor(hrv + 0.5))  # halves round up",
       "replace": "body[\"hrv\"] = int(hrv)"
     },
     {
@@ -202,6 +202,27 @@
       "oracle": "double",
       "find": "    daily_sleep = record_for_day(\n        list(oura_api.fetch_daily(\"sleep\", today, today)), today\n    )\n    readiness = record_for_day(\n        list(oura_api.fetch_daily(\"readiness\", today, today)), today\n    )\n",
       "replace": "    readiness = record_for_day(\n        list(oura_api.fetch_daily(\"readiness\", today, today)), today\n    )\n    daily_sleep = record_for_day(\n        list(oura_api.fetch_daily(\"sleep\", today, today)), today\n    )\n"
+    },
+    {
+      "label": "28 O3 hrv: halves use built-in round (44.5 -> 44)",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "body[\"hrv\"] = int(math.floor(hrv + 0.5))  # halves round up",
+      "replace": "body[\"hrv\"] = int(round(hrv))"
+    },
+    {
+      "label": "29 O3 finite: NaN and infinity pass the number check",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "real",
+      "find": "    if not math.isfinite(value):\n        return None\n",
+      "replace": ""
+    },
+    {
+      "label": "30 O12 log: the asset logs the whole body",
+      "file": "../../src/dagster_project/defs/sleep_push.py",
+      "oracle": "double",
+      "find": "    keys = sorted(body)\n",
+      "replace": "    keys = sorted(body)\n    context.log.info(\"body %s\", body)\n"
     },
     {
       "label": "[control] build_body: assemble the two score keys in the other order",
